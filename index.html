@@ -1,0 +1,158 @@
+data class Clip(
+    val path: String,
+    val start: Long = 0,
+    val end: Long = 5000
+)
+data class Layer(
+    val type: String, // TEXT / AUDIO / STICKER
+    val content: String,
+    val x: Float = 0f,
+    val y: Float = 0f
+)
+data class Project(
+    val clips: List<Clip>,
+    val layers: List<Layer>
+)
+      Composable
+fun EditorScreen() {
+
+    var clips by remember {
+        mutableStateOf(
+            listOf(
+                Clip("1", "video1.mp4"),
+                Clip("2", "video2.mp4")
+            )
+        )
+    }
+
+    Column {
+
+        PreviewPlayer()
+
+        TimelineView(
+            clips = clips,
+            onMove = { updated ->
+                clips = updated
+            }
+        )
+
+        Button(onClick = {
+            ExportEngine.export(clips)
+        }) {
+            Text("EXPORT")
+        }
+    }
+}
+      @Composable
+fun TimelineView(
+    clips: List<Clip>,
+    onMove: (List<Clip>) -> Unit
+) {
+
+    LazyRow {
+
+        items(clips) { clip ->
+
+            Box(
+                modifier = Modifier
+                    .padding(8.dp)
+                    .size(120.dp, 70.dp)
+                    .background(Color.Red)
+                    .pointerInput(Unit) {
+
+                        detectDragGestures { change, dragAmount ->
+
+                            change.consume()
+
+                            clip.position += dragAmount.x.toInt()
+
+                            onMove(clips.sortedBy { it.position })
+                        }
+                    }
+            ) {
+                Text("CLIP", color = Color.White)
+            }
+        }
+    }
+}
+      @Composable
+fun LayersView(project: Project) {
+
+    Column {
+
+        project.layers.forEach { layer ->
+
+            Text(
+                text = layer.content,
+                color = Color.White,
+                modifier = Modifier
+                    .offset(layer.x.dp, layer.y.dp)
+            )
+        }
+    }
+}
+
+      @Composable
+fun PreviewPlayer() {
+
+    AndroidView(factory = { context ->
+
+        val player = ExoPlayer.Builder(context).build()
+
+        PlayerView(context).apply {
+            this.player = player
+        }
+    })
+}
+      object VideoEngine {
+
+    fun trim(path: String, start: Long, end: Long): Clip {
+        return Clip(path, start, end)
+    }
+}
+      object ExportEngine {
+
+    fun export(clips: List<Clip>) {
+
+        val inputs = clips.joinToString(" ") { "-i ${it.path}" }
+
+        val cmd = """
+            $inputs
+            -filter_complex concat=n=${clips.size}:v=1:a=1
+            -preset ultrafast output.mp4
+        """.trimIndent()
+
+        FFmpegKit.executeAsync(cmd) {
+            println("Export Done")
+        }
+    }
+}
+      class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        setContent {
+            EditorScreen()
+        }
+    }
+}
+
+      data class Clip(
+    val id: String,
+    val path: String,
+    var position: Int = 0,   // timeline position
+    var duration: Long = 5000
+)
+      object TransitionEngine {
+
+    fun fadeTransition(input1: String, input2: String): String {
+
+        return """
+            -i $input1 -i $input2
+            -filter_complex \
+            "[0:v][1:v]xfade=transition=fade:duration=1:offset=4"
+            output.mp4
+        """.trimIndent()
+    }
+}
